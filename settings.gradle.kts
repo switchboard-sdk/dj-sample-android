@@ -19,6 +19,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven(url = "https://s3.amazonaws.com/synervoz-android-maven-repository")
     }
 }
 
