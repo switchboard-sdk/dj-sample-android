@@ -1,169 +1,232 @@
 package com.synervoz.djapp
 
 import android.os.Bundle
-import android.view.View
-import android.view.WindowManager
-import androidx.appcompat.app.AppCompatActivity
-import com.synervoz.djapp.databinding.ActivityMainBinding
-import com.synervoz.switchboard.sdk.SwitchboardSDK
-import com.synervoz.switchboard.sdk.logger.Logger
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.synervoz.switchboard.sdk.Switchboard
 import com.synervoz.switchboardsuperpowered.SuperpoweredExtension
-import java.io.IOException
 
-class MainActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityMainBinding
-    lateinit var audioEngine: MainAudioEngine
+class MainActivity : ComponentActivity() {
+
+    private lateinit var audioEngine: MainAudioEngine
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setFullScreen()
-        setContentView(binding.root)
+        enableImmersiveFullScreen()
 
-        SwitchboardSDK.initialize(this, "Your client ID", "Your client secret")
-        SuperpoweredExtension.initialize("ExampleLicenseKey-WillExpire-OnNextUpdate")
+        SuperpoweredExtension.load()
+        Switchboard.initialize(
+            this,
+            "Your client ID",
+            "Your client secret",
+            mapOf("Superpowered" to mapOf("superpoweredLicenseKey" to "ExampleLicenseKey-WillExpire-OnNextUpdate")),
+        )
 
         audioEngine = MainAudioEngine(this)
-
-        setupButtons()
-        setupVolumeSliders()
-        setupEffects()
-        setupCrossfader()
-        loadAudioFiles()
-    }
-
-    private fun setupCrossfader() {
-        binding.crossfader.addOnChangeListener { slider, value, fromUser ->
-            audioEngine.setCrossfader(value, binding.volumeA.value, binding.volumeB.value)
-        }
-    }
-
-    private fun setupEffects() {
-
-        binding.playbackRateA.value = audioEngine.getPlaybackRateA().toFloat()
-        binding.playbackRateA.addOnChangeListener { slider, value, fromUser ->
-            audioEngine.setPlaybackRateA(value)
-        }
-
-        binding.playbackRateB.value = audioEngine.getPlaybackRateB().toFloat()
-        binding.playbackRateB.addOnChangeListener { slider, value, fromUser ->
-            audioEngine.setPlaybackRateB(value)
-        }
-
-        binding.compressorA.isChecked = audioEngine.compressorNodeA.isEnabled
-        binding.compressorA.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableCompressorA(isChecked)
-        }
-
-        binding.flangerA.isChecked = audioEngine.flangerNodeA.isEnabled
-        binding.flangerA.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableFlangerA(isChecked)
-        }
-
-        binding.reverbA.isChecked = audioEngine.reverbNodeA.isEnabled
-        binding.reverbA.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableReverbA(isChecked)
-        }
-
-        binding.filterA.isChecked = audioEngine.filterNodeA.isEnabled
-        binding.filterA.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableFilterA(isChecked)
-        }
-
-        binding.compressorB.isChecked = audioEngine.compressorNodeB.isEnabled
-        binding.compressorB.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableCompressorB(isChecked)
-        }
-
-        binding.flangerB.isChecked = audioEngine.flangerNodeB.isEnabled
-        binding.flangerB.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableFlangerB(isChecked)
-        }
-
-        binding.reverbB.isChecked = audioEngine.reverbNodeB.isEnabled
-        binding.reverbB.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableReverbB(isChecked)
-        }
-
-        binding.filterB.isChecked = audioEngine.filterNodeB.isEnabled
-        binding.filterB.setOnCheckedChangeListener { compoundButton, isChecked ->
-            audioEngine.enableFilterB(isChecked)
-
-        }
-    }
-
-    fun loadAudioFiles() {
-        // Files under res/raw are not zipped, just copied into the APK.
-        // Get the offset and length to know where our file is located.
-        val assetFileDescriptorA = assets.openFd("lycka.mp3")
-        try {
-            assetFileDescriptorA.parcelFileDescriptor.close()
-        } catch (e: IOException) {
-            Logger.debug("Could not close asset file!")
-        }
-
-        audioEngine.loadA(
-            packageResourcePath,
-            assetFileDescriptorA.startOffset.toInt(),
-            assetFileDescriptorA.length.toInt()
-        )
-
-        val assetFileDescriptorB = assets.openFd("nuyorica.m4a")
-        try {
-            assetFileDescriptorB.parcelFileDescriptor.close()
-        } catch (e: IOException) {
-            Logger.debug("Could not close asset file!")
-        }
-
-        audioEngine.loadB(
-            packageResourcePath,
-            assetFileDescriptorB.startOffset.toInt(),
-            assetFileDescriptorB.length.toInt()
-        )
-
+        audioEngine.loadA("lycka.mp3")
+        audioEngine.loadB("nuyorica.m4a")
         audioEngine.setBeatGridInformationA(126.0, 353.0)
         audioEngine.setBeatGridInformationB(123.0, 40.0)
-        audioEngine.setCrossfader(0.0f, binding.volumeA.value, binding.volumeB.value)
-    }
+        audioEngine.setCrossfader(0f, 1f, 1f)
 
-    private fun setupVolumeSliders() {
-        binding.volumeA.value = audioEngine.gainNodeA.gain
-        binding.volumeA.addOnChangeListener { slider, value, fromUser ->
-            audioEngine.setVolumeA(value)
-        }
-
-        binding.volumeB.value = audioEngine.gainNodeB.gain
-        binding.volumeB.addOnChangeListener { slider, value, fromUser ->
-            audioEngine.setVolumeB(value)
-        }
-    }
-
-    private fun setupButtons() {
-        binding.playPauseButton.setOnClickListener {
-            if (audioEngine.isPlaying) {
-                audioEngine.pausePlayback()
-                binding.playPauseButton.text = "Play"
-            } else {
-                binding.playPauseButton.text = "Pause"
-                audioEngine.startPlayback()
+        setContent {
+            DjAppTheme {
+                DjScreen(audioEngine)
             }
         }
-    }
-
-    private fun setFullScreen() {
-        // Hide the status bar
-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-
-        // Hide the navigation bar
-        val decorView = window.decorView
-        val uiOptions = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        decorView.systemUiVisibility = uiOptions
     }
 
     override fun onDestroy() {
         audioEngine.close()
         super.onDestroy()
+    }
+
+    private fun enableImmersiveFullScreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+}
+
+@Composable
+private fun DjScreen(engine: MainAudioEngine) {
+    var volumeA by remember { mutableStateOf(1f) }
+    var volumeB by remember { mutableStateOf(1f) }
+    var crossfader by remember { mutableStateOf(0f) }
+    var isPlaying by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+    ) {
+        Image(
+            painter = painterResource(R.drawable.switchboard_sdk_logo_text),
+            contentDescription = "Switchboard SDK",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .padding(vertical = 5.dp),
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().weight(5f)) {
+            Deck(
+                modifier = Modifier.weight(1f),
+                initialRate = engine.getPlaybackRateA(),
+                volume = volumeA,
+                onRateChange = engine::setPlaybackRateA,
+                onVolumeChange = { volumeA = it; engine.setVolumeA(it) },
+                onCompressorToggle = engine::enableCompressorA,
+                onReverbToggle = engine::enableReverbA,
+                onFlangerToggle = engine::enableFlangerA,
+                onFilterToggle = engine::enableFilterA,
+            )
+            Deck(
+                modifier = Modifier.weight(1f),
+                initialRate = engine.getPlaybackRateB(),
+                volume = volumeB,
+                onRateChange = engine::setPlaybackRateB,
+                onVolumeChange = { volumeB = it; engine.setVolumeB(it) },
+                onCompressorToggle = engine::enableCompressorB,
+                onReverbToggle = engine::enableReverbB,
+                onFlangerToggle = engine::enableFlangerB,
+                onFilterToggle = engine::enableFilterB,
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(2f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            Slider(
+                value = crossfader,
+                onValueChange = {
+                    crossfader = it
+                    engine.setCrossfader(it, volumeA, volumeB)
+                },
+                valueRange = 0f..1f,
+                modifier = Modifier.width(400.dp),
+            )
+            Button(
+                onClick = {
+                    if (isPlaying) engine.pausePlayback() else engine.startPlayback()
+                    isPlaying = !isPlaying
+                },
+                modifier = Modifier.width(400.dp),
+            ) {
+                Text(text = if (isPlaying) "Pause" else "Play")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Deck(
+    initialRate: Float,
+    volume: Float,
+    onRateChange: (Float) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onCompressorToggle: (Boolean) -> Unit,
+    onReverbToggle: (Boolean) -> Unit,
+    onFlangerToggle: (Boolean) -> Unit,
+    onFilterToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var rate by remember { mutableStateOf(initialRate) }
+    var compressor by remember { mutableStateOf(false) }
+    var reverb by remember { mutableStateOf(false) }
+    var flanger by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.SpaceBetween) {
+        LabeledSlider(
+            label = "Rate",
+            value = rate,
+            valueRange = 0f..5f,
+            onValueChange = { rate = it; onRateChange(it) },
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                EffectSwitch("Compressor", compressor, Modifier.weight(1f)) { compressor = it; onCompressorToggle(it) }
+                EffectSwitch("Reverb", reverb, Modifier.weight(1f)) { reverb = it; onReverbToggle(it) }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                EffectSwitch("Flanger", flanger, Modifier.weight(1f)) { flanger = it; onFlangerToggle(it) }
+                EffectSwitch("Filter", filter, Modifier.weight(1f)) { filter = it; onFilterToggle(it) }
+            }
+        }
+
+        LabeledSlider(
+            label = "Vol",
+            value = volume,
+            valueRange = 0f..1f,
+            onValueChange = onVolumeChange,
+        )
+    }
+}
+
+@Composable
+private fun LabeledSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label)
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun EffectSwitch(
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

@@ -1,185 +1,208 @@
 package com.synervoz.djapp
 
 import android.content.Context
-import com.synervoz.switchboard.sdk.audioengine.AudioEngine
-import com.synervoz.switchboard.sdk.audiograph.AudioGraph
-import com.synervoz.switchboard.sdk.audiographnodes.GainNode
-import com.synervoz.switchboard.sdk.audiographnodes.MixerNode
-import com.synervoz.switchboardsuperpowered.audiographnodes.AdvancedAudioPlayerNode
-import com.synervoz.switchboardsuperpowered.audiographnodes.CompressorNode
-import com.synervoz.switchboardsuperpowered.audiographnodes.FilterNode
-import com.synervoz.switchboardsuperpowered.audiographnodes.FlangerNode
-import com.synervoz.switchboardsuperpowered.audiographnodes.ReverbNode
+import com.synervoz.switchboard.sdk.Switchboard
+import java.io.File
 import kotlin.math.cos
 
-class MainAudioEngine(context: Context) {
-    val audioGraph = AudioGraph()
-    val audioPlayerNodeAWithMasterControl = AdvancedAudioPlayerNode()
-    val audioPlayerNodeB = AdvancedAudioPlayerNode()
-    val gainNodeA = GainNode()
-    val gainNodeB = GainNode()
-    val compressorNodeA = CompressorNode()
-    val compressorNodeB = CompressorNode()
-    val flangerNodeA = FlangerNode()
-    val flangerNodeB = FlangerNode()
-    val reverbNodeA = ReverbNode()
-    val reverbNodeB = ReverbNode()
-    val filterNodeA = FilterNode()
-    val filterNodeB = FilterNode()
-    val mixerNode = MixerNode()
-    val audioEngine = AudioEngine(context)
+/**
+ * Two-deck DJ audio engine built on the SwitchboardSDK v3 JSON API.
+ *
+ * The audio graph is described declaratively as JSON and created via
+ * [Switchboard.createEngine]; individual nodes are then controlled at runtime by
+ * their string id through [Switchboard.callAction] / [Switchboard.setValue] /
+ * [Switchboard.getValue]. Each deck is a chain of
+ * `AdvancedAudioPlayer -> Gain -> Compressor -> Flanger -> Reverb -> Filter`, and
+ * both decks are summed by a single `Mixer` into the output.
+ */
+class MainAudioEngine(private val context: Context) {
+
+    private val engineId: String
 
     init {
-        audioGraph.addNode(audioPlayerNodeAWithMasterControl)
-        audioGraph.addNode(audioPlayerNodeB)
-        audioGraph.addNode(mixerNode)
-        audioGraph.addNode(gainNodeA)
-        audioGraph.addNode(gainNodeB)
-        audioGraph.addNode(compressorNodeA)
-        audioGraph.addNode(compressorNodeB)
-        audioGraph.addNode(flangerNodeA)
-        audioGraph.addNode(flangerNodeB)
-        audioGraph.addNode(reverbNodeA)
-        audioGraph.addNode(reverbNodeB)
-        audioGraph.addNode(filterNodeA)
-        audioGraph.addNode(filterNodeB)
+        val result = Switchboard.createEngine(GRAPH_JSON)
+        if (result.isError) {
+            throw RuntimeException("Failed to create audio engine: ${result.error}")
+        }
+        engineId = result.value!!
 
-        audioGraph.connect(audioPlayerNodeAWithMasterControl, gainNodeA)
-        audioGraph.connect(gainNodeA, compressorNodeA)
-        audioGraph.connect(compressorNodeA, flangerNodeA)
-        audioGraph.connect(flangerNodeA, reverbNodeA)
-        audioGraph.connect(reverbNodeA, filterNodeA)
-        audioGraph.connect(filterNodeA, mixerNode)
-        audioGraph.connect(audioPlayerNodeB, gainNodeB)
-        audioGraph.connect(gainNodeB, compressorNodeB)
-        audioGraph.connect(compressorNodeB, flangerNodeB)
-        audioGraph.connect(flangerNodeB, reverbNodeB)
-        audioGraph.connect(reverbNodeB, filterNodeB)
-        audioGraph.connect(filterNodeB, mixerNode)
-        audioGraph.connect(mixerNode, audioGraph.outputNode)
+        // Loop both decks and keep deck B beat-synced to deck A (v2 parity).
+        Switchboard.setValue(PLAYER_A, "isLoopingEnabled", true)
+        Switchboard.setValue(PLAYER_B, "isLoopingEnabled", true)
+        Switchboard.callAction(PLAYER_A, "setNodeToSyncWith", mapOf("nodeId" to PLAYER_B))
 
-        audioPlayerNodeAWithMasterControl.isLoopingEnabled = true
-        audioPlayerNodeB.isLoopingEnabled = true
-
-        audioPlayerNodeAWithMasterControl.setNodeToSyncWith(audioPlayerNodeB)
-
-        audioEngine.start(audioGraph)
+        Switchboard.callAction(engineId, "start")
     }
 
     val isPlaying: Boolean
-        get() {
-            return audioPlayerNodeAWithMasterControl.isPlaying || audioPlayerNodeB.isPlaying
-        }
-
-    fun pausePlayback() {
-        audioGraph.stop()
-        audioPlayerNodeAWithMasterControl.pause()
-        audioPlayerNodeB.pause()
-    }
+        get() = readBoolean(PLAYER_A, "isPlaying") || readBoolean(PLAYER_B, "isPlaying")
 
     fun startPlayback() {
-        if (audioPlayerNodeAWithMasterControl.isMaster) {
-            audioPlayerNodeAWithMasterControl.play()
-            audioPlayerNodeB.playSynchronized()
+        // The master deck starts normally; the other starts synchronized to it.
+        if (readBoolean(PLAYER_A, "isMaster")) {
+            Switchboard.callAction(PLAYER_A, "play")
+            Switchboard.callAction(PLAYER_B, "playSynchronized")
         } else {
-            audioPlayerNodeAWithMasterControl.playSynchronized()
-            audioPlayerNodeB.play()
+            Switchboard.callAction(PLAYER_A, "playSynchronized")
+            Switchboard.callAction(PLAYER_B, "play")
         }
-
-        audioGraph.start()
     }
 
-    fun loadA(packageResourcePath: String, fileOffset: Int, fileLength: Int) {
-        audioPlayerNodeAWithMasterControl.loadFromAssetFile(packageResourcePath, fileOffset, fileLength)
+    fun pausePlayback() {
+        Switchboard.callAction(PLAYER_A, "pause")
+        Switchboard.callAction(PLAYER_B, "pause")
     }
 
-    fun loadB(packageResourcePath: String, fileOffset: Int, fileLength: Int) {
-        audioPlayerNodeB.loadFromAssetFile(packageResourcePath, fileOffset, fileLength)
+    fun loadA(assetName: String) = load(PLAYER_A, assetName)
+
+    fun loadB(assetName: String) = load(PLAYER_B, assetName)
+
+    fun setBeatGridInformationA(originalBPM: Double, firstBeatMs: Double) =
+        setBeatGrid(PLAYER_A, originalBPM, firstBeatMs)
+
+    fun setBeatGridInformationB(originalBPM: Double, firstBeatMs: Double) =
+        setBeatGrid(PLAYER_B, originalBPM, firstBeatMs)
+
+    /**
+     * Equal-power-ish crossfade between the two decks. Also assigns beat-sync master
+     * control to whichever deck the fader is closer to, matching the v2 behavior.
+     */
+    fun setCrossfader(crossfaderPosition: Float, volumeA: Float, volumeB: Float) {
+        Switchboard.setValue(GAIN_A, "gain", (volumeA * cos(Math.PI / 2 * crossfaderPosition)).toFloat())
+        Switchboard.setValue(GAIN_B, "gain", (volumeB * cos(Math.PI / 2 * (1 - crossfaderPosition))).toFloat())
+        Switchboard.setValue(PLAYER_A, "isMaster", crossfaderPosition <= 0.5f)
     }
 
-    fun setBeatGridInformationA(originalBPM: Double, firstBeatMs: Double) {
-        audioPlayerNodeAWithMasterControl.setBeatGridInformation(originalBPM, firstBeatMs)
-    }
+    fun getPlaybackRateA(): Float = readDouble(PLAYER_A, "playbackRate").toFloat()
 
-    fun setBeatGridInformationB(originalBPM: Double, firstBeatMs: Double) {
-        audioPlayerNodeB.setBeatGridInformation(originalBPM, firstBeatMs)
-    }
-
-    fun setCrossfader(crossFaderPosition: Float, volumeA: Float, volumeB: Float) {
-        gainNodeA.gain = (volumeA * cos(Math.PI / 2 * crossFaderPosition)).toFloat()
-        gainNodeB.gain = (volumeB * cos(Math.PI / 2 * (1 - crossFaderPosition))).toFloat()
-
-        audioPlayerNodeAWithMasterControl.isMaster = crossFaderPosition <= 0.5
-    }
-
-    fun getPlaybackRateA() = audioPlayerNodeAWithMasterControl.playbackRate
-
-    fun getPlaybackRateB() = audioPlayerNodeB.playbackRate
+    fun getPlaybackRateB(): Float = readDouble(PLAYER_B, "playbackRate").toFloat()
 
     fun setPlaybackRateA(rate: Float) {
-        audioPlayerNodeAWithMasterControl.playbackRate = rate.toDouble()
+        Switchboard.setValue(PLAYER_A, "playbackRate", rate.toDouble())
     }
 
     fun setPlaybackRateB(rate: Float) {
-        audioPlayerNodeB.playbackRate = rate.toDouble()
+        Switchboard.setValue(PLAYER_B, "playbackRate", rate.toDouble())
     }
 
     fun setVolumeA(volume: Float) {
-        gainNodeA.gain = volume
+        Switchboard.setValue(GAIN_A, "gain", volume)
     }
 
     fun setVolumeB(volume: Float) {
-        gainNodeB.gain = volume
+        Switchboard.setValue(GAIN_B, "gain", volume)
     }
 
-    fun enableFilterA(enable: Boolean) {
-        filterNodeA.isEnabled = enable
-    }
+    fun enableCompressorA(enable: Boolean) = Switchboard.setValue(COMPRESSOR_A, "enabled", enable)
 
-    fun enableFlangerA(enable: Boolean) {
-        flangerNodeA.isEnabled = enable
-    }
+    fun enableFlangerA(enable: Boolean) = Switchboard.setValue(FLANGER_A, "enabled", enable)
 
-    fun enableCompressorA(enable: Boolean) {
-        compressorNodeA.isEnabled = enable
-    }
+    fun enableReverbA(enable: Boolean) = Switchboard.setValue(REVERB_A, "enabled", enable)
 
-    fun enableReverbA(enable: Boolean) {
-        reverbNodeA.isEnabled = enable
-    }
+    fun enableFilterA(enable: Boolean) = Switchboard.setValue(FILTER_A, "enabled", enable)
 
-    fun enableFilterB(enable: Boolean) {
-        filterNodeB.isEnabled = enable
-    }
+    fun enableCompressorB(enable: Boolean) = Switchboard.setValue(COMPRESSOR_B, "enabled", enable)
 
-    fun enableFlangerB(enable: Boolean) {
-        flangerNodeB.isEnabled = enable
-    }
+    fun enableFlangerB(enable: Boolean) = Switchboard.setValue(FLANGER_B, "enabled", enable)
 
-    fun enableCompressorB(enable: Boolean) {
-        compressorNodeB.isEnabled = enable
-    }
+    fun enableReverbB(enable: Boolean) = Switchboard.setValue(REVERB_B, "enabled", enable)
 
-    fun enableReverbB(enable: Boolean) {
-        reverbNodeB.isEnabled = enable
-    }
+    fun enableFilterB(enable: Boolean) = Switchboard.setValue(FILTER_B, "enabled", enable)
 
     fun close() {
-        audioEngine.stop()
-        audioGraph.close()
-        audioPlayerNodeAWithMasterControl.close()
-        audioPlayerNodeB.close()
-        gainNodeA.close()
-        gainNodeB.close()
-        compressorNodeA.close()
-        compressorNodeB.close()
-        flangerNodeA.close()
-        flangerNodeB.close()
-        reverbNodeA.close()
-        reverbNodeB.close()
-        filterNodeA.close()
-        filterNodeB.close()
-        mixerNode.close()
-        audioEngine.close()
+        Switchboard.callAction(engineId, "stop")
+        Switchboard.destroyEngine(engineId)
+    }
+
+    private fun load(playerId: String, assetName: String) {
+        val file = copyAssetToCache(assetName)
+        Switchboard.callAction(playerId, "open", mapOf("path" to file.absolutePath))
+    }
+
+    private fun setBeatGrid(playerId: String, originalBPM: Double, firstBeatMs: Double) {
+        Switchboard.callAction(
+            playerId,
+            "setBeatGridInformation",
+            mapOf("originalBPM" to originalBPM, "firstBeatMs" to firstBeatMs)
+        )
+    }
+
+    private fun readBoolean(objectId: String, key: String): Boolean {
+        val result = Switchboard.getValue(objectId, key)
+        return if (result.isError) false else (result.value as? Boolean ?: false)
+    }
+
+    private fun readDouble(objectId: String, key: String): Double {
+        val result = Switchboard.getValue(objectId, key)
+        return if (result.isError) 0.0 else (result.value as? Number)?.toDouble() ?: 0.0
+    }
+
+    /**
+     * The v3 AdvancedAudioPlayer opens files by path, so we materialize the bundled
+     * asset into the app cache once and open it from there.
+     */
+    private fun copyAssetToCache(assetName: String): File {
+        val outFile = File(context.cacheDir, assetName)
+        if (!outFile.exists()) {
+            context.assets.open(assetName).use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        return outFile
+    }
+
+    companion object {
+        private const val PLAYER_A = "playerA"
+        private const val PLAYER_B = "playerB"
+        private const val GAIN_A = "gainA"
+        private const val GAIN_B = "gainB"
+        private const val COMPRESSOR_A = "compressorA"
+        private const val COMPRESSOR_B = "compressorB"
+        private const val FLANGER_A = "flangerA"
+        private const val FLANGER_B = "flangerB"
+        private const val REVERB_A = "reverbA"
+        private const val REVERB_B = "reverbB"
+        private const val FILTER_A = "filterA"
+        private const val FILTER_B = "filterB"
+
+        private val GRAPH_JSON = """
+            {
+              "type": "Realtime",
+              "config": {
+                "graph": {
+                  "nodes": [
+                    { "id": "playerA", "type": "Superpowered.AdvancedAudioPlayer" },
+                    { "id": "gainA", "type": "Gain" },
+                    { "id": "compressorA", "type": "Superpowered.Compressor" },
+                    { "id": "flangerA", "type": "Superpowered.Flanger" },
+                    { "id": "reverbA", "type": "Superpowered.Reverb" },
+                    { "id": "filterA", "type": "Superpowered.Filter" },
+                    { "id": "playerB", "type": "Superpowered.AdvancedAudioPlayer" },
+                    { "id": "gainB", "type": "Gain" },
+                    { "id": "compressorB", "type": "Superpowered.Compressor" },
+                    { "id": "flangerB", "type": "Superpowered.Flanger" },
+                    { "id": "reverbB", "type": "Superpowered.Reverb" },
+                    { "id": "filterB", "type": "Superpowered.Filter" },
+                    { "id": "mixer", "type": "Mixer" }
+                  ],
+                  "connections": [
+                    { "sourceNode": "playerA", "destinationNode": "gainA" },
+                    { "sourceNode": "gainA", "destinationNode": "compressorA" },
+                    { "sourceNode": "compressorA", "destinationNode": "flangerA" },
+                    { "sourceNode": "flangerA", "destinationNode": "reverbA" },
+                    { "sourceNode": "reverbA", "destinationNode": "filterA" },
+                    { "sourceNode": "filterA", "destinationNode": "mixer" },
+                    { "sourceNode": "playerB", "destinationNode": "gainB" },
+                    { "sourceNode": "gainB", "destinationNode": "compressorB" },
+                    { "sourceNode": "compressorB", "destinationNode": "flangerB" },
+                    { "sourceNode": "flangerB", "destinationNode": "reverbB" },
+                    { "sourceNode": "reverbB", "destinationNode": "filterB" },
+                    { "sourceNode": "filterB", "destinationNode": "mixer" },
+                    { "sourceNode": "mixer", "destinationNode": "outputNode" }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
     }
 }
