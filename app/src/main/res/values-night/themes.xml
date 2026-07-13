@@ -1,7 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.DJApp" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
-    </style>
+<resources>
+    <!-- Minimal window theme; the Compose DjAppTheme provides the actual color scheme. -->
+    <style name="Theme.DJApp" parent="android:Theme.Material.NoActionBar" />
 </resources>

@@ -10,13 +10,13 @@
 
 ## Setup
 
-Before opening the project please run:
+No manual setup step is required. The SwitchboardSDK and its Superpowered extension are declared as Gradle dependencies (see `gradle/libs.versions.toml`) and resolved automatically from Maven when you build. Just open the project in Android Studio, or run:
 
 ```
-bash scripts/setup.sh
+./gradlew assembleDebug
 ```
 
-This will download the necessary libraries to build the project.
+The app targets **SwitchboardSDK 3.2.4** and is built with **Jetpack Compose** for the UI and the **v3 JSON audio-graph API** for the audio engine.
 
 ## About the DJ App
 
@@ -42,25 +42,25 @@ The main screen features volume and effect controls for both tracks, as well as 
 
 #### Audio Graph
 
-The audio graph for the Main screen has the following structure:
+The audio graph is described declaratively as JSON and created via `Switchboard.createEngine`. Each deck is a chain of Superpowered nodes, and both decks are summed by a single `Mixer` into the output node. It has the following structure (node id: node type):
 
 ```mermaid
 flowchart LR
-idPlayerA[AdvancedAudioPlayerNode]-->idGainA[GainNode]
-idGainA-->idCompressorA[CompressorNode]
-idCompressorA-->idFlangerA[FlangerNode]
-idFlangerA-->idReverbA[ReverbNode]
-idReverbA-->idFilterA[FilterNode]
-idFilterA-->idMixerA[MixerNode]
-idMixerA-->idOutput(OutputNode)
+idPlayerA["playerA: Superpowered.AdvancedAudioPlayer"]-->idGainA["gainA: Gain"]
+idGainA-->idCompressorA["compressorA: Superpowered.Compressor"]
+idCompressorA-->idFlangerA["flangerA: Superpowered.Flanger"]
+idFlangerA-->idReverbA["reverbA: Superpowered.Reverb"]
+idReverbA-->idFilterA["filterA: Superpowered.Filter"]
+idFilterA-->idMixer["mixer: Mixer"]
 
-idPlayerB[AdvancedAudioPlayerNode]-->idGainB[GainNode]
-idGainB-->idCompressorB[CompressorNode]
-idCompressorB-->idFlangerB[FlangerNode]
-idFlangerB-->idReverbB[ReverbNode]
-idReverbB-->idFilterB[FilterNode]
-idFilterB-->idMixerB[MixerNode]
-idMixerB-->idOutput(OutputNode)
+idPlayerB["playerB: Superpowered.AdvancedAudioPlayer"]-->idGainB["gainB: Gain"]
+idGainB-->idCompressorB["compressorB: Superpowered.Compressor"]
+idCompressorB-->idFlangerB["flangerB: Superpowered.Flanger"]
+idFlangerB-->idReverbB["reverbB: Superpowered.Reverb"]
+idReverbB-->idFilterB["filterB: Superpowered.Filter"]
+idFilterB-->idMixer
+
+idMixer-->idOutput(outputNode)
 ```
 
 ## Important Links
