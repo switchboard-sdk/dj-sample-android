@@ -1,5 +1,19 @@
 pipeline {
-    agent any
+    // Build in .jenkins/Dockerfile (JDK + Android SDK) on a Linux agent.
+    agent {
+        dockerfile {
+            // filename is relative to dir, which is also the build context.
+            filename 'Dockerfile'
+            dir '.jenkins'
+            label 'linux'
+        }
+    }
+    environment {
+        // The container runs as the agent's user, which has no home in the image.
+        HOME = "${env.WORKSPACE}/.ci-home"
+        GRADLE_USER_HOME = "${env.WORKSPACE}/.ci-home/gradle"
+        ANDROID_USER_HOME = "${env.WORKSPACE}/.ci-home/android"
+    }
     triggers {
         cron('H 0 * * *')
     }
