@@ -1,5 +1,6 @@
-# Build image for the Jenkins nightly: JDK 17 and the Android SDK packages the app compiles against.
-# Jenkins builds it on the Linux agent and caches it there; bump the SDK packages with compileSdk.
+# Build image for the Jenkins nightly: JDK 17 and the Android SDK packages the app builds with.
+# Jenkins builds it on the Linux agent and caches it there. Keep the platform in step with
+# compileSdk and the build-tools with what AGP asks for, or AGP downloads them on every run.
 FROM eclipse-temurin:17-jdk-noble
 
 ARG CMDLINE_TOOLS=commandlinetools-linux-17093898_latest.zip
@@ -19,7 +20,7 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
     && rm -rf /tmp/cmdline-tools /tmp/cmdline-tools.zip
 
 RUN yes | sdkmanager --licenses > /dev/null \
-    && sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+    && sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0"
 
 # Jenkins runs the container as the agent's user. Let it write here, so AGP can
 # install any other SDK package it decides it needs.
